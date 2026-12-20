@@ -1,0 +1,15 @@
+const $=id=>document.getElementById(id);let customers=[],tickets=[];
+async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2400)}
+async function load(){try{const [m,c,t]=await Promise.all([api("/api/summary"),api("/api/customers"),api("/api/tickets")]);customers=c;tickets=t;$("customersCount").textContent=m.customers;$("totalCount").textContent=m.total_tickets;$("openCount").textContent=m.open_tickets+m.in_progress;$("resolvedCount").textContent=m.resolved;render();$("ticketCustomer").innerHTML=c.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("")}catch(e){toast(e.message)}}
+function render(){const q=$("search").value.toLowerCase();$("ticketRows").innerHTML=tickets.filter(t=>(t.subject+t.customer_name+t.company).toLowerCase().includes(q)).map(t=>`<tr><td><b>#CT-${String(t.id).padStart(4,"0")}</b><br>${esc(t.subject)}</td><td>${esc(t.customer_name)}<br><small>${esc(t.company)}</small></td><td><span class="pill ${t.priority}">${t.priority}</span></td><td><span class="pill ${t.status.replace(" ","-")}">${t.status}</span></td><td><select data-id="${t.id}">${["Open","In Progress","Resolved"].map(s=>`<option ${s===t.status?"selected":""}>${s}</option>`).join("")}</select></td></tr>`).join("")||'<tr><td colspan="5">No tickets found.</td></tr>';$("customerGrid").innerHTML=custHTML()}
+function custHTML(){return customers.map(c=>`<article class="customer"><b>${esc(c.name)}</b><p>${esc(c.company)}</p><p>${esc(c.email)}</p><small>${c.ticket_count} ticket(s)</small></article>`).join("")}
+$("search").oninput=render;
+$("ticketRows").onchange=async e=>{if(!e.target.dataset.id)return;try{await api("/api/tickets/"+e.target.dataset.id,{method:"PATCH",body:JSON.stringify({status:e.target.value})});toast("Ticket updated");load()}catch(x){toast(x.message)}};
+$("newTicket").onclick=()=>customers.length?$("ticketDialog").showModal():toast("Add a customer first");
+$("newCustomer").onclick=()=>$("customerDialog").showModal();
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("ticketForm").onsubmit=async e=>{e.preventDefault();try{await api("/api/tickets",{method:"POST",body:JSON.stringify({customer_id:+$("ticketCustomer").value,subject:$("subject").value,description:$("description").value,priority:$("priority").value})});$("ticketDialog").close();toast("Ticket created");load()}catch(x){toast(x.message)}};
+$("customerForm").onsubmit=async e=>{e.preventDefault();try{await api("/api/customers",{method:"POST",body:JSON.stringify({name:$("custName").value,email:$("custEmail").value,company:$("company").value})});$("customerDialog").close();toast("Customer added");load()}catch(x){toast(x.message)}};
+load();
